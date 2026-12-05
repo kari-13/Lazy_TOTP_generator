@@ -27,8 +27,8 @@ LazyTOTP exists for users who:
 * 🔢 RFC 6238 compliant TOTP generation
 * ⚡ Native `liboath` backend
 * 🖥️ Terminal-first interface
-* 📁 Bring Your Own Sync (OneDrive, Syncthing, Dropbox, Google Drive, etc.)
-* 🌍 Cross-platform design
+* 📁 Bring Your Own Sync (OneDrive, Syncthing, Dropbox, Google Drive, etc.)**(planned)**
+* 🌍 Cross-platform design(planned)
 * 🔓 Fully open source
 
 ---
@@ -41,10 +41,10 @@ Current progress:
 
 * [x] Native `liboath` integration
 * [x] TOTP generation
-* [ ] Encrypted vault
+* [X] Encrypted vault
 
 * [ ] QR code import
-* [ ] Terminal UI
+* [X] Terminal UI
 * [ ] Automatic sync support
 
 ---
@@ -102,7 +102,7 @@ LazyTOTP is built around a few simple principles:
 * Offline should be the default.
 * No mandatory cloud service.
 * No account required.
-* Keep dependencies minimal.
+
 * Be transparent.
 
 ---
