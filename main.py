@@ -1,6 +1,7 @@
 
 import sys
 import getpass
+import base64
 
 from ansi_ec import ANSI
 import ansi_ec
@@ -13,7 +14,6 @@ from lazytotp import crypto
 class LazyTOTPUI:
 
     def __init__(self):
-        # Storage() loads existing data but does not write a new vault.
         self.store = storage.Storage()
         self.running = True
         self.crypto = None
@@ -23,7 +23,7 @@ class LazyTOTPUI:
     # -------------------------
 
     def _prepare_vault(self):
-        """Migrate old vault formats without modifying valid vaults."""
+        """Migrate old vault structures without changing account values."""
 
         if not isinstance(self.store.data, dict):
             raise ValueError("Invalid vault structure.")
@@ -56,6 +56,38 @@ class LazyTOTPUI:
         return self.accounts.get(name)
 
     # -------------------------
+    # Encryption utilities
+    # -------------------------
+
+    def encrypt_secret(self, secret: str) -> str:
+        """Encrypt a TOTP secret and return a Base64 string."""
+
+        if self.crypto is None or self.crypto.key is None:
+            raise RuntimeError("Encryption key is not initialized.")
+
+        self.crypto.secret = secret
+
+        encrypted = self.crypto.encrypt()
+
+        return base64.b64encode(encrypted).decode("utf-8")
+
+    def decrypt_secret(self, encrypted_secret: str) -> str:
+        """Decrypt a stored TOTP secret."""
+
+        if self.crypto is None or self.crypto.key is None:
+            raise RuntimeError("Encryption key is not initialized.")
+
+        if not isinstance(encrypted_secret, str):
+            raise ValueError("Invalid encrypted secret.")
+
+        encrypted_bytes = base64.b64decode(
+            encrypted_secret,
+            validate=True
+        )
+
+        return self.crypto.decrypt(encrypted_bytes)
+
+    # -------------------------
     # Terminal utilities
     # -------------------------
 
@@ -70,6 +102,7 @@ class LazyTOTPUI:
         sys.stdout.write(
             f"\n  {ANSI.FG_CYAN}{subtitle}{ANSI.RESET}\n"
         )
+
         sys.stdout.write("  " + "-" * 35 + "\n")
         sys.stdout.flush()
 
@@ -79,6 +112,7 @@ class LazyTOTPUI:
                 f"\n{ANSI.FG_CYAN}Press ENTER to continue..."
                 f"{ANSI.RESET}"
             )
+
         except (EOFError, KeyboardInterrupt):
             self.running = False
 
@@ -90,8 +124,8 @@ class LazyTOTPUI:
         sys.stdout.write(
             f"\n  {color}{text}{ANSI.RESET}\n"
         )
-        sys.stdout.flush()
 
+        sys.stdout.flush()
         self.pause()
 
     # -------------------------
@@ -99,9 +133,10 @@ class LazyTOTPUI:
     # -------------------------
 
     def first_login(self):
+
         self.header("Create Your Vault")
 
-        print("\n  No vault found.")
+        sys.stdout.write("\n  No vault found.")
 
         try:
             password = getpass.getpass(
@@ -125,11 +160,13 @@ class LazyTOTPUI:
             return
 
         try:
-            # Create password verification data.
+            # Create Crypto instance.
             self.crypto = crypto.Crypto(password, "")
+
+            # Create verification file and derive encryption key.
             self.crypto.create_password_file()
 
-            # Create the actual vault only after confirmation.
+            # Initialize empty vault.
             self.store.data = {"accounts": {}}
             self.store.write()
 
@@ -148,6 +185,7 @@ class LazyTOTPUI:
     # -------------------------
 
     def login(self):
+
         self.header("Welcome Back")
 
         try:
@@ -162,10 +200,13 @@ class LazyTOTPUI:
         try:
             self.crypto = crypto.Crypto(password, "")
 
-            # Authenticate BEFORE modifying vault data.
+            # Authenticate before modifying vault data.
             if not self.crypto.verify_password():
                 self.message("Incorrect password.", True)
                 return
+
+            # verify_password() already derives the key.
+            # Therefore self.crypto.key is now ready.
 
             # Only authenticated users can trigger migration.
             self._prepare_vault()
@@ -218,6 +259,7 @@ class LazyTOTPUI:
 
                 if action:
                     action()
+
                 else:
                     self.message("Invalid menu option.", True)
 
@@ -288,10 +330,15 @@ class LazyTOTPUI:
                 self.message("Secret cannot be empty.", True)
                 return
 
-            # Validate Base32 secret.
+            # Validate the Base32 secret.
             oath._sanitize_and_decode_base32(secret)
 
-            self.accounts[name] = secret
+            # Encrypt the original Base32 string.
+            encrypted_secret = self.encrypt_secret(secret)
+
+            # Store encrypted data.
+            self.accounts[name] = encrypted_secret
+
             self.save()
 
             self.message("Account added successfully.")
@@ -335,6 +382,7 @@ class LazyTOTPUI:
                 return
 
             del self.accounts[name]
+
             self.save()
 
             self.message("Account deleted successfully.")
@@ -369,16 +417,26 @@ class LazyTOTPUI:
                 self.message("Account does not exist.", True)
                 return
 
-            secret = self.get_secret(name)
+            # Retrieve encrypted secret from storage.
+            encrypted_secret = self.get_secret(name)
 
-            if not secret:
+            if not encrypted_secret:
                 self.message(
                     "Account has no valid secret.",
                     True
                 )
                 return
 
-            otp = oath.totp_generate(secret)
+            # Decrypt the stored Base32 string.
+            secret = self.decrypt_secret(encrypted_secret)
+
+            # Convert Base32 string into decoded bytes.
+            sanitized_secret = oath._sanitize_and_decode_base32(
+                secret
+            )
+
+            # Generate OTP using decoded secret.
+            otp = oath.totp_generate(sanitized_secret)
 
             sys.stdout.write(
                 f"\n  Account : {name}\n"
@@ -427,10 +485,7 @@ if __name__ == "__main__":
     try:
         ui = LazyTOTPUI()
 
-        # IMPORTANT:
-        # Check existence before calling any method
-        # that modifies storage.
-
+        # Check existence before modifying storage.
         if ui.store.does_vault_exists():
             ui.login()
 
@@ -445,5 +500,6 @@ if __name__ == "__main__":
         sys.stdout.write(
             f"\nFatal error: {exc}\n"
         )
+
         sys.stdout.flush()
         sys.exit(1)

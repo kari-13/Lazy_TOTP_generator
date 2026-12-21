@@ -1,15 +1,37 @@
+
 import ctypes
 import ctypes.util
 import os
 import time as _time
-from ctypes import c_char_p, c_int, c_uint,c_size_t, c_long, create_string_buffer
+import base64
 
-__all__ = ["load", "OathError", "totp_generate", "DEFAULT_STEP", "DEFAULT_DIGITS"]
+from pathlib import Path
+from ctypes import (
+    c_char_p,
+    c_int,
+    c_uint,
+    c_size_t,
+    c_int64,
+    POINTER,
+    c_char,
+    create_string_buffer,
+)
+
+__all__ = [
+    "load",
+    "OathError",
+    "totp_generate",
+    "DEFAULT_STEP",
+    "DEFAULT_DIGITS",
+]
 
 DEFAULT_STEP = 30
 DEFAULT_DIGITS = 6
 
 _lib = None
+_dll_directory = None
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 class OathError(Exception):
@@ -19,58 +41,110 @@ class OathError(Exception):
 
 
 def load(path=None):
-    """Load liboath dynamic library across macOS, Linux, or Windows."""
-    global _lib
-    if path is None:
-        path = (os.environ.get("LIBOATH_PATH")
-                or ctypes.util.find_library("oath")
-                or next((p for p in ("liboath.dylib", "liboath.0.dylib", "liboath.so", "liboath.dll",
-                                     "/opt/homebrew/lib/liboath.dylib",
-                                     "/usr/local/lib/liboath.dylib") if os.path.exists(p)), None))
-        if path is None:
-            raise OSError("liboath dynamic library not found.")
+    """Load liboath on Windows, macOS or Linux."""
+    global _lib, _dll_directory
 
-    _lib = ctypes.CDLL(path)
+    if _lib is not None and path is None:
+        return _lib
+
+    if path is None:
+        path = os.environ.get("LIBOATH_PATH")
+
+    if path is None:
+        if os.name == "nt":
+            path = PROJECT_ROOT / "liboath-0.dll"
+
+        else:
+            path = (
+                ctypes.util.find_library("oath")
+                or next(
+                    (
+                        str(p)
+                        for p in (
+                            PROJECT_ROOT / "liboath.dylib",
+                            PROJECT_ROOT / "liboath.so",
+                            Path("/opt/homebrew/lib/liboath.dylib"),
+                            Path("/usr/local/lib/liboath.dylib"),
+                        )
+                        if p.exists()
+                    ),
+                    None,
+                )
+            )
+
+    if path is None:
+        raise OSError("liboath dynamic library not found.")
+
+    path = Path(path).resolve()
+
+    if os.name == "nt":
+        if hasattr(os, "add_dll_directory"):
+            _dll_directory = os.add_dll_directory(str(path.parent))
+
+    _lib = ctypes.CDLL(str(path))
+
     _declare()
+
     return _lib
 
 
 def _declare():
-    TT = c_long  # time_t
-    # oath_totp_generate(secret, secret_len, now, time_step, start_offset, digits, output_otp)
-    _lib.oath_totp_generate.argtypes = [c_char_p, c_size_t, TT, c_uint, TT, c_uint, c_char_p]
+    """Declare the C function signatures."""
+    TT = c_int64
+
+    _lib.oath_totp_generate.argtypes = [
+        c_char_p,
+        c_size_t,
+        TT,
+        c_uint,
+        TT,
+        c_uint,
+        POINTER(c_char),
+    ]
+
     _lib.oath_totp_generate.restype = c_int
 
 
 def _need():
     if _lib is None:
         load()
+
     return _lib
 
 
 def _sanitize_and_decode_base32(secret_str: str) -> bytes:
-    """Sanitize input string and decode Base32 using Python's native module."""
-    import base64
-    # Clean up spaces, hyphens, and normalize casing
-    cleaned = secret_str.replace(" ", "").replace("-", "").upper()
-    # Add Base32 padding if missing
+    """Normalize and decode a Base32 secret."""
+    cleaned = (
+        secret_str
+        .replace(" ", "")
+        .replace("-", "")
+        .upper()
+    )
+
     missing_padding = len(cleaned) % 8
+
     if missing_padding:
         cleaned += "=" * (8 - missing_padding)
+
     return base64.b32decode(cleaned)
 
 
-def totp_generate(secret, now=None, step=DEFAULT_STEP, start_offset=0, digits=DEFAULT_DIGITS) -> str:
-    """
-    Generate a TOTP token string.
-    `secret` can be a raw bytes object or a Base32 string (e.g., "JBSW Y3DP EHPK 3PXP").
-    """
+def totp_generate(
+    secret,
+    now=None,
+    step=DEFAULT_STEP,
+    start_offset=0,
+    digits=DEFAULT_DIGITS,
+) -> str:
+    """Generate a TOTP token."""
+
     if isinstance(secret, str):
         secret_bytes = _sanitize_and_decode_base32(secret)
     else:
         secret_bytes = bytes(secret)
 
     now_ts = int(_time.time()) if now is None else int(now)
+
     out_buf = create_string_buffer(digits + 1)
 
     rc = _need().oath_totp_generate(
@@ -80,7 +154,7 @@ def totp_generate(secret, now=None, step=DEFAULT_STEP, start_offset=0, digits=DE
         step,
         start_offset,
         digits,
-        out_buf
+        out_buf,
     )
 
     if rc < 0:
@@ -90,6 +164,9 @@ def totp_generate(secret, now=None, step=DEFAULT_STEP, start_offset=0, digits=DE
 
 
 if __name__ == "__main__":
-    # Test vector run
     load()
-    print("Generated TOTP:", totp_generate("JBSW Y3DP EHPK 3PXP"))
+
+    print(
+        "Generated TOTP:",
+        totp_generate("JBSW Y3DP EHPK 3PXP"),
+    )
