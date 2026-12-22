@@ -52,7 +52,7 @@ def load(path=None):
 
     if path is None:
         if os.name == "nt":
-            path = PROJECT_ROOT / "liboath-0.dll"
+            path = PROJECT_ROOT /"dynamic_libs"/ "liboath-0.dll"
 
         else:
             path = (
@@ -61,7 +61,7 @@ def load(path=None):
                     (
                         str(p)
                         for p in (
-                            PROJECT_ROOT / "liboath.dylib",
+                            PROJECT_ROOT/"dymamic_libs"/ "liboath.dylib",
                             PROJECT_ROOT / "liboath.so",
                             Path("/opt/homebrew/lib/liboath.dylib"),
                             Path("/usr/local/lib/liboath.dylib"),

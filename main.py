@@ -2,6 +2,7 @@
 import sys
 import getpass
 import base64
+import time
 
 from ansi_ec import ANSI
 import ansi_ec
@@ -29,7 +30,6 @@ class LazyTOTPUI:
             raise ValueError("Invalid vault structure.")
 
         if "accounts" not in self.store.data:
-
             old_data = {
                 key: value
                 for key, value in self.store.data.items()
@@ -66,7 +66,6 @@ class LazyTOTPUI:
             raise RuntimeError("Encryption key is not initialized.")
 
         self.crypto.secret = secret
-
         encrypted = self.crypto.encrypt()
 
         return base64.b64encode(encrypted).decode("utf-8")
@@ -160,7 +159,6 @@ class LazyTOTPUI:
             return
 
         try:
-            # Create Crypto instance.
             self.crypto = crypto.Crypto(password, "")
 
             # Create verification file and derive encryption key.
@@ -172,7 +170,8 @@ class LazyTOTPUI:
 
             self.message("Vault initialized successfully.")
 
-            self.menu()
+            if self.running:
+                self.menu()
 
         except Exception as exc:
             self.message(
@@ -206,14 +205,12 @@ class LazyTOTPUI:
                 return
 
             # verify_password() already derives the key.
-            # Therefore self.crypto.key is now ready.
-
-            # Only authenticated users can trigger migration.
             self._prepare_vault()
 
             self.message("Login successful.")
 
-            self.menu()
+            if self.running:
+                self.menu()
 
         except Exception as exc:
             self.message(
@@ -417,7 +414,7 @@ class LazyTOTPUI:
                 self.message("Account does not exist.", True)
                 return
 
-            # Retrieve encrypted secret from storage.
+            # Retrieve encrypted secret.
             encrypted_secret = self.get_secret(name)
 
             if not encrypted_secret:
@@ -430,27 +427,59 @@ class LazyTOTPUI:
             # Decrypt the stored Base32 string.
             secret = self.decrypt_secret(encrypted_secret)
 
-            # Convert Base32 string into decoded bytes.
+            # Decode Base32 secret.
             sanitized_secret = oath._sanitize_and_decode_base32(
                 secret
             )
 
-            # Generate OTP using decoded secret.
-            otp = oath.totp_generate(sanitized_secret)
-
+            # Display instructions once.
             sys.stdout.write(
-                f"\n  Account : {name}\n"
+                "\n  Press Ctrl+C to return to the main menu.\n\n"
             )
 
+            # Initial display.
             sys.stdout.write(
-                f"  OTP     : {ANSI.FG_GREEN}{otp}{ANSI.RESET}\n"
+                f"  Account : {name}\n"
+                f"  OTP     : \n"
+                f"  Expires in: \n"
             )
 
             sys.stdout.flush()
-            self.pause()
+
+            try:
+                while True:
+
+                    otp = oath.totp_generate(sanitized_secret)
+
+                    now = int(time.time())
+                    remaining = 30 - (now % 30)
+
+                    # Move up three lines and redraw them.
+                    sys.stdout.write(
+                        "\033[3A"
+                        "\r\033[2K"
+                        f"  Account : {name}\n"
+                        "\r\033[2K"
+                        f"  OTP     : {ANSI.FG_GREEN}{otp}{ANSI.RESET}\n"
+                        "\r\033[2K"
+                        f"  Expires in: {remaining}s\n"
+                    )
+
+                    sys.stdout.flush()
+
+                    time.sleep(1)
+
+            except KeyboardInterrupt:
+                sys.stdout.write(
+                    f"\n  {ANSI.FG_BRIGHT_RED}"
+                    f"OTP generation stopped."
+                    f"{ANSI.RESET}\n"
+                )
+                sys.stdout.flush()
 
         except (EOFError, KeyboardInterrupt):
-            self.running = False
+            sys.stdout.write("\n")
+            sys.stdout.flush()
 
         except Exception as exc:
             self.message(
