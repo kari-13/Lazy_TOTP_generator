@@ -1,8 +1,13 @@
-
+\
 import os
+import sys
+from pathlib import Path
 
 import pytest
 from cryptography.fernet import InvalidToken
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from lazytotp.crypto import Crypto
 
@@ -60,12 +65,13 @@ def test_tampering():
     crypto = Crypto("password", "secret")
     crypto.derive_key(os.urandom(16))
 
-    encrypted = bytearray(crypto.encrypt())
+    encrypted = crypto.encrypt()
 
-    encrypted[-1] ^= 1
+    tampered = bytearray(encrypted)
+    tampered[10] ^= 1
 
     with pytest.raises(InvalidToken):
-        crypto.decrypt(bytes(encrypted))
+        crypto.decrypt(bytes(tampered))
 
 
 def test_empty_password():
@@ -85,3 +91,86 @@ def test_decrypt_without_key():
 
     with pytest.raises(ValueError):
         crypto.decrypt(b"invalid")
+
+
+# -------------------------
+# Portable password file
+# -------------------------
+
+def test_create_password_file(tmp_path):
+    crypto = Crypto("password")
+    crypto.password_file = tmp_path / ".password"
+
+    assert crypto.create_password_file() is True
+
+    data = crypto.password_file.read_bytes()
+
+    assert data[:4] == b"LT01"
+    assert len(data) > 20
+
+
+def test_verify_password(tmp_path):
+    crypto = Crypto("correct password")
+    crypto.password_file = tmp_path / ".password"
+
+    crypto.create_password_file()
+
+    login = Crypto("correct password")
+    login.password_file = crypto.password_file
+
+    assert login.verify_password() is True
+
+
+def test_verify_wrong_password(tmp_path):
+    crypto = Crypto("correct password")
+    crypto.password_file = tmp_path / ".password"
+
+    crypto.create_password_file()
+
+    login = Crypto("wrong password")
+    login.password_file = crypto.password_file
+
+    assert login.verify_password() is False
+
+
+
+def test_tampered_password_file(tmp_path):
+    crypto = Crypto("correct_password")
+    crypto.password_file = tmp_path / ".password"
+
+    crypto.create_password_file()
+
+    original_data = crypto.password_file.read_bytes()
+
+    # Modify the salt, not the magic header.
+    tampered_data = bytearray(original_data)
+    tampered_data[4] ^= 0x01
+
+    crypto.password_file.write_bytes(tampered_data)
+
+    verifier = Crypto("correct_password")
+    verifier.password_file = crypto.password_file
+
+    assert verifier.verify_password() is False
+
+
+
+def test_missing_password_file(tmp_path):
+    crypto = Crypto("password")
+    crypto.password_file = tmp_path / ".password"
+
+    assert crypto.verify_password() is False
+
+
+def test_existing_password_file_not_overwritten(tmp_path):
+    crypto = Crypto("password")
+    crypto.password_file = tmp_path / ".password"
+
+    crypto.create_password_file()
+
+    original = crypto.password_file.read_bytes()
+
+    with pytest.raises(FileExistsError):
+        crypto.create_password_file()
+
+    assert crypto.password_file.read_bytes() == original

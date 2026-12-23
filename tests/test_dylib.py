@@ -1,25 +1,45 @@
-from ctypes import *
+
+import sys
+import ctypes
 from pathlib import Path
 import pytest
 
 current_dir = Path(__file__).resolve().parent
 parent_dir = current_dir.parent
+lib_dir = parent_dir / "dynamic_libs"
 
-lib = CDLL(parent_dir / "liboath.dylib")
+if sys.platform == "win32":
+    lib_path = lib_dir / "liboath-0.dll"
+elif sys.platform == "darwin":
+    lib_path = lib_dir / "liboath.dylib"
+elif sys.platform.startswith("linux"):
+    lib_path = lib_dir / "liboath.so"
+else:
+    pytest.skip("Unsupported operating system", allow_module_level=True)
+
+if not lib_path.is_file():
+    pytest.skip(
+        f"liboath library not found: {lib_path}",
+        allow_module_level=True
+    )
+
+lib = ctypes.CDLL(str(lib_path))
+
+c_char_p = ctypes.c_char_p
+c_size_t = ctypes.c_size_t
+c_longlong = ctypes.c_longlong
+c_uint = ctypes.c_uint
+c_int = ctypes.c_int
+create_string_buffer = ctypes.create_string_buffer
 
 lib.oath_init.restype = c_int
 lib.oath_totp_generate.argtypes = [
-    c_char_p,
-    c_size_t,
-    c_longlong,
-    c_uint,
-    c_longlong,
-    c_uint,
-    c_char_p,
+    c_char_p, c_size_t, c_longlong, c_uint,
+    c_longlong, c_uint, c_char_p
 ]
 lib.oath_totp_generate.restype = c_int
-
 lib.oath_done.restype = c_int
+
 
 
 @pytest.fixture(scope="module", autouse=True)
