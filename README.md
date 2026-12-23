@@ -35,7 +35,7 @@ LazyTOTP exists for users who:
 
 ## Project Status
 
-> **Early Development**
+> **Stable version**
 
 Current progress:
 
@@ -43,9 +43,9 @@ Current progress:
 * [x] TOTP generation
 * [X] Encrypted vault
 
-* [ ] QR code import
-* [X] Terminal UI
-* [ ] Automatic sync support
+
+* [x] Terminal UI
+
 
 ---
 
@@ -119,8 +119,31 @@ LazyTOTP is built around a few simple principles:
 * Plugin-based sync providers
 
 ---
+## ⚠️ Compatibility Issues
 
-## Contributing
+### Linux
+**Known issue:** On Arch Linux, the application may fail to initialize the credential storage backend if a supported keyring service is unavailable.
+
+Ensure that you have a compatible keyring service installed and running, such as:
+- **GNOME:** GNOME Keyring
+- **KDE:** KDE Wallet (KWallet)
+
+### macOS
+**Platform support:** The application is currently built exclusively for **macOS on Apple Silicon (ARM64)**. Intel-based Macs are not supported by this build.
+
+**Gatekeeper warning:** Since the application is not notarized by Apple, macOS Gatekeeper may prevent it from opening.
+
+#### How to bypass Gatekeeper (only if you trust the source)
+
+1. Attempt to open the application once. macOS should display a security warning.
+2. Open **System Settings → Privacy & Security**.
+3. Scroll down to the **Security** section.
+4. Click **Open Anyway** next to the application security warning.
+5. Confirm the prompt and authenticate using an administrator password or Touch ID, if requested.
+
+**Note:** Bypassing Gatekeeper disables this particular security restriction for the application. Only proceed if you have verified and trust the source of the software.
+ 
++**note**: there is no known bugs in windows during runtime , if you face any bug please report it# Contributing
 
 Bug reports, suggestions, and pull requests are welcome.
 

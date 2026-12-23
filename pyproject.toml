@@ -10,3 +10,8 @@ dependencies = [
     "pytest>=8.4.2",
     "ruff>=0.17.1",
 ]
+
+[dependency-groups]
+dev = [
+    "nuitka[app]>=4.4.4",
+]
