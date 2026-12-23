@@ -63,12 +63,12 @@ pip install -r requirements.txt
 uv sync
 ```
 
-Build the native library (instructions coming soon):
+Build the native library:
 
 ```bash
-python build.py #this is a placeholder
+uv run  build.py
 ```
-
+IT uses Nutika for building and 
 ---
 
 ## Usage
@@ -143,7 +143,9 @@ Ensure that you have a compatible keyring service installed and running, such as
 
 **Note:** Bypassing Gatekeeper disables this particular security restriction for the application. Only proceed if you have verified and trust the source of the software.
  
-+**note**: there is no known bugs in windows during runtime , if you face any bug please report it# Contributing
+### **note**: there is no known bugs in windows during runtime , if you face any bug please report it 
+
+## Contributing
 
 Bug reports, suggestions, and pull requests are welcome.
 
