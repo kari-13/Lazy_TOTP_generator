@@ -10,7 +10,7 @@ BUILD_DIR = ROOT / "build"
 LIBRARIES = {
     "Windows": "liboath-0.dll",
     "Darwin": "liboath.dylib",
-    "Linux": "liboath.so",
+    "Linux": "liboath.so.0",
 }
 
 
