@@ -11,3 +11,6 @@ __pycache__/
 .zed/
 pyrightconfig.json
 .password
+build/Lazy_TOTP_Windows_X64.zip
+build/vault.json
+/build
